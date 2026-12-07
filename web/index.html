@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GridPulse OT — SCADA &amp; Modbus-TCP Anomaly Workbench</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24">
+            <rect x="2" y="2" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>
+            <polyline points="5,15 10,15 13,8 16,20 19,13 23,13" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>GridPulse OT <span class="tag">ZERO-DEP SCADA IDS</span></h1>
+          <p class="subtitle">PLC-01 &middot; High-Pressure Feed &amp; Desalination Loop &middot; Modbus-TCP (502/TCP)</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="pill-status" id="conn-badge">
+          <span class="led led-ok" id="conn-led"></span>
+          <span id="conn-text">LIVE TELEMETRY</span>
+        </div>
+        <label class="toggle-wrap">
+          <input type="checkbox" id="auto-poll" checked>
+          <span>Auto-Poll (4s)</span>
+        </label>
+        <button class="btn btn-secondary" id="btn-refresh" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <section class="kpi-strip" aria-label="Operational KPIs">
+      <article class="kpi-card">
+        <span class="kpi-label">OT Security Posture</span>
+        <strong class="kpi-value" id="kpi-posture">--</strong>
+        <span class="kpi-sub" id="kpi-posture-sub">Evaluating loop integrity</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Unacknowledged Alerts</span>
+        <strong class="kpi-value" id="kpi-alerts">--</strong>
+        <span class="kpi-sub" id="kpi-alerts-sub">0 critical active</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Hydraulic Residual (Q - Q&#770;)</span>
+        <strong class="kpi-value" id="kpi-residual">--</strong>
+        <span class="kpi-sub" id="kpi-residual-sub">Physics coupling check</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Line Pressure / Setpoint</span>
+        <strong class="kpi-value" id="kpi-pressure">--</strong>
+        <span class="kpi-sub" id="kpi-pressure-sub">Safe band 2.00 – 8.50 bar</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Envelope Compliance</span>
+        <strong class="kpi-value" id="kpi-compliance">--</strong>
+        <span class="kpi-sub" id="kpi-writes-sub">0 rogue write frames</span>
+      </article>
+    </section>
+
+    <main class="dashboard-grid">
+      <!-- Process Telemetry Timeline -->
+      <section class="panel panel-wide">
+        <div class="panel-head">
+          <div>
+            <h2>Process Telemetry &amp; Anomaly Timeline</h2>
+            <p class="panel-desc">Line Pressure (bar), Setpoint (bar), Valve Opening (%), and Volumetric Flow (m&sup3;/h). Click any point to decode its Modbus-TCP frame.</p>
+          </div>
+          <div class="legend">
+            <span><i class="swatch sw-pressure"></i>Pressure</span>
+            <span><i class="swatch sw-setpoint"></i>Setpoint</span>
+            <span><i class="swatch sw-valve"></i>Valve %</span>
+            <span><i class="swatch sw-crit"></i>Anomaly</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="telemetry-svg" viewBox="0 0 920 290" preserveAspectRatio="none" role="img" aria-label="Process telemetry timeline"></svg>
+          <div class="chart-tooltip" id="telemetry-tooltip" hidden></div>
+        </div>
+      </section>
+
+      <!-- Simulation & Attack Injection Console -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>OT Fault &amp; Attack Simulator</h2>
+            <p class="panel-desc">Inject synthetic Modbus-TCP frames through <code>ot_analyzer.py</code></p>
+          </div>
+        </div>
+        <div class="sim-actions">
+          <button class="btn btn-sim btn-normal" data-scenario="normal_step" type="button">
+            <strong>Normal Cycle Step</strong>
+            <span>Nominal FC 0x03 holding register read</span>
+          </button>
+          <button class="btn btn-sim btn-danger" data-scenario="unsafe_setpoint" type="button">
+            <strong>Unsafe Setpoint Jump</strong>
+            <span>Rogue FC 0x06 writing 9.45 bar to 40004</span>
+          </button>
+          <button class="btn btn-sim btn-danger" data-scenario="write_burst" type="button">
+            <strong>Unauthorized Write Burst</strong>
+            <span>4 rapid FC 0x10 writes from 172.16.88.203</span>
+          </button>
+          <button class="btn btn-sim btn-warn" data-scenario="invariant_violation" type="button">
+            <strong>Physical-Invariant Fault</strong>
+            <span>Pinched valve (14%) vs 195 m&sup3;/h flow</span>
+          </button>
+          <button class="btn btn-sim btn-warn" data-scenario="sensor_drift" type="button">
+            <strong>Gradual Sensor Drift</strong>
+            <span>3-step pressure bias tripping Z-score</span>
+          </button>
+          <button class="btn btn-sim btn-secondary" data-scenario="malformed_frame" type="button">
+            <strong>Malformed MBAP Frame</strong>
+            <span>Corrupted ADU length field check</span>
+          </button>
+        </div>
+        <div class="sim-feedback" id="sim-feedback">Ready to inject telemetry or attack sequences.</div>
+
+        <div class="sub-metrics">
+          <h3>Function Code Mix</h3>
+          <div id="fc-bars" class="bar-list"></div>
+        </div>
+      </section>
+
+      <!-- Physical-Invariant & Drift Chart -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Physical-Invariant &amp; Z-Score Drift</h2>
+            <p class="panel-desc">Measured Flow Q vs. Physics-Expected Q&#770; (m&sup3;/h)</p>
+          </div>
+          <div class="legend">
+            <span><i class="swatch sw-flow"></i>Measured Q</span>
+            <span><i class="swatch sw-expected"></i>Expected Q&#770;</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="invariant-svg" viewBox="0 0 600 240" preserveAspectRatio="none" role="img" aria-label="Physical invariant chart"></svg>
+        </div>
+      </section>
+
+      <!-- Modbus-TCP Frame & Register Decoder -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Modbus-TCP ADU / PDU Frame Decoder</h2>
+            <p class="panel-desc" id="decoder-subtitle">Inspecting latest captured frame</p>
+          </div>
+          <span class="badge badge-neutral" id="decoder-status-badge">--</span>
+        </div>
+
+        <div class="mbap-grid" id="mbap-grid"></div>
+
+        <div class="hex-box">
+          <div class="hex-box-head">
+            <span>Raw ADU Bytes (MBAP 7B + PDU)</span>
+            <span class="mono-dim" id="hex-byte-len">0 bytes</span>
+          </div>
+          <div class="hex-stream" id="hex-stream">--</div>
+        </div>
+
+        <div class="sub-metrics">
+          <h3>PLC Holding Registers (40001–40006)</h3>
+          <table class="mini-table">
+            <thead>
+              <tr>
+                <th>Reg</th>
+                <th>Signal</th>
+                <th>Engineering</th>
+                <th>Raw Hex</th>
+                <th>Band</th>
+              </tr>
+            </thead>
+            <tbody id="register-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Alert Stream -->
+      <section class="panel panel-wide">
+        <div class="panel-head">
+          <div>
+            <h2>Unsafe-Command &amp; Invariant Alert Stream</h2>
+            <p class="panel-desc">Protocol policy violations, safety-envelope breaches, and hydraulic residuals</p>
+          </div>
+          <div class="alert-toolbar">
+            <div class="filter-group" id="severity-filters">
+              <button class="chip active" data-sev="" type="button">All</button>
+              <button class="chip" data-sev="CRITICAL" type="button">Critical</button>
+              <button class="chip" data-sev="HIGH" type="button">High</button>
+              <button class="chip" data-sev="MEDIUM" type="button">Medium</button>
+            </div>
+            <button class="btn btn-secondary" id="btn-ack-all" type="button">Acknowledge All</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="alert-table">
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Severity</th>
+                <th>Category</th>
+                <th>Source IP / Unit</th>
+                <th>FC</th>
+                <th>Finding Detail</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
